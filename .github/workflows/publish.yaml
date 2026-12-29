@@ -56,7 +56,8 @@ jobs:
       - name: Run tox
         run: uv run --locked --only-group=tox tox run -e py,typing
 
-  # Builds the sdist and wheel and hands them to the pypi job as an artifact.
+  # Builds the sdist and wheel, hands them to the pypi job as an artifact and
+  # checks them.
   # The build runs the project's build backend, so it holds only a read-only
   # token, and it restores no caches, so the distribution is always built
   # from freshly downloaded packages. The test-packaging job of ci.yaml runs
@@ -112,6 +113,16 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 7
+
+      # The remaining checks run tools that the build does not need, so they
+      # come after the distribution is stored and cannot change the files
+      # that get published. A failed check still fails this job, which the
+      # pypi job needs. The tools are pinned through uv.lock.
+      - name: Check the contents of the wheel
+        run: uv run --locked --only-group=packaging check-wheel-contents dist/*.whl
+
+      - name: Check the package metadata and README
+        run: uv run --locked --only-group=packaging twine check --strict dist/*
 
   # Uploads the distribution built by the build job. This job checks out
   # nothing and runs no project code: it only downloads the artifact and

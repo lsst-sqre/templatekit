@@ -140,12 +140,12 @@ jobs:
           github-token: ${{ github.token }}
           comment-on-pr: "true"
 
-  # Builds the sdist and wheel with the same steps as the build job of the
-  # Publish workflow (publish.yaml), which builds a release. This runs on
-  # every CI run, so a packaging problem shows up on the pull request and
-  # not first at a release. The job runs the project's build backend, so it
-  # holds only a read-only token, and it restores no caches, so the
-  # distribution is always built from freshly downloaded packages.
+  # Builds the sdist and wheel and checks them, with the same steps as the
+  # build job of the Publish workflow (publish.yaml), which builds a release.
+  # This runs on every CI run, so a packaging problem shows up on the pull
+  # request and not first at a release. The job runs the project's build
+  # backend, so it holds only a read-only token, and it restores no caches,
+  # so the distribution is always built from freshly downloaded packages.
   test-packaging:
     name: Test packaging
     runs-on: ubuntu-latest
@@ -189,3 +189,13 @@ jobs:
       # For comparing the wheel with a build of the same commit elsewhere.
       - name: Show the checksums of the distribution
         run: sha256sum dist/*.whl dist/*.tar.gz
+
+      # The remaining checks run tools that the build does not need. In the
+      # build job of publish.yaml they come after the distribution is stored
+      # as an artifact, so they cannot change the files that get published.
+      # The tools are pinned through uv.lock.
+      - name: Check the contents of the wheel
+        run: uv run --locked --only-group=packaging check-wheel-contents dist/*.whl
+
+      - name: Check the package metadata and README
+        run: uv run --locked --only-group=packaging twine check --strict dist/*

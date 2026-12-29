@@ -87,6 +87,12 @@ build = [
     "wheel",
     "setuptools_scm[toml]>=6.2",
 ]
+packaging = [
+    # Checks on the built sdist and wheel (tox run -e packaging and the
+    # packaging jobs in GitHub Actions), pinned through uv.lock.
+    "check-wheel-contents",
+    "twine",
+]
 dev = [
     {include-group = "test"},
     {include-group = "typing"},
