@@ -106,13 +106,17 @@ jobs:
       - name: Show the checksums of the distribution
         run: sha256sum dist/*.whl dist/*.tar.gz
 
+      # The pypi job downloads this artifact after the pypi environment is
+      # approved, and again if it is re-run on its own after a failed upload.
+      # A job can be re-run for 30 days, so the artifact has to last that
+      # long.
       - name: Store the distribution
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
       # The remaining checks run tools that the build does not need, so they
       # come after the distribution is stored and cannot change the files
