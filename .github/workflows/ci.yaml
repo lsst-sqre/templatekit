@@ -22,6 +22,9 @@ permissions:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    env:
+      # The interpreter for tox and for the lint environment.
+      UV_PYTHON: "3.12"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,8 +32,18 @@ jobs:
           submodules: true
           persist-credentials: false
 
-      - name: Run pre-commit
-        uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
+      # Every job installs the uv release that uv.lock pins (uv is in the
+      # "lint" dependency group), not the newest release. A new uv release
+      # reaches these workflows only through an update of uv.lock.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: uv.lock
+
+      # The lint environment runs the hooks in .pre-commit-config.yaml with
+      # prek, which tox installs from uv.lock (the "lint" dependency group).
+      - name: Run tox
+        run: uv run --locked --only-group=tox tox run -e lint
 
   test:
     runs-on: ubuntu-latest
@@ -53,9 +66,6 @@ jobs:
           submodules: true
           persist-credentials: false
 
-      # Every job installs the uv release that uv.lock pins (uv is in the
-      # "lint" dependency group), not the newest release. A new uv release
-      # reaches these workflows only through an update of uv.lock.
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
