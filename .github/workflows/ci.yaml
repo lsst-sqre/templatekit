@@ -42,17 +42,30 @@ jobs:
           - "3.11"
           - "3.12"
 
+    # uv runs tox on this interpreter, and tox creates the py and typing
+    # environments with the interpreter that it runs on.
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
 
-      - name: Run tox
-        uses: lsst-sqre/run-tox@e6a58bead3e6e08ec59381fc12c2287a0a8733fb # v1.4.6
+      # Every job installs the uv release that uv.lock pins (uv is in the
+      # "lint" dependency group), not the newest release. A new uv release
+      # reaches these workflows only through an update of uv.lock.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: ${{ matrix.python }}
-          tox-envs: "py,typing"
+          version-file: uv.lock
+
+      # tox and tox-uv come from the "tox" dependency group, and tox installs
+      # its environments from uv.lock, so the tests run with the versions of
+      # the dependencies that uv.lock pins.
+      - name: Run tox
+        run: uv run --locked --only-group=tox tox run -e py,typing
 
   # Builds the documentation and hands the HTML to the docs-upload job as an
   # artifact. This job runs the Sphinx build, so it holds only a read-only
@@ -61,6 +74,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_OOK_TOKEN: ${{ secrets.OOK_TOKEN != '' }}
+      # The interpreter for tox and for the docs environments. The "docs"
+      # dependency group needs Python 3.12 or later.
+      UV_PYTHON: "3.12"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,20 +87,19 @@ jobs:
       - name: Install Graphviz
         run: sudo apt-get install graphviz
 
-      - name: Run tox
-        uses: lsst-sqre/run-tox@e6a58bead3e6e08ec59381fc12c2287a0a8733fb # v1.4.6
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
-          tox-envs: "docs"
+          version-file: uv.lock
+
+      - name: Run tox
+        run: uv run --locked --only-group=tox tox run -e docs
         env:
           OOK_TOKEN: ${{ secrets.OOK_TOKEN }}
 
       - name: Check links
-        uses: lsst-sqre/run-tox@e6a58bead3e6e08ec59381fc12c2287a0a8733fb # v1.4.6
         if: env.HAS_OOK_TOKEN == 'true'
-        with:
-          python-version: "3.12"
-          tox-envs: "docs-linkcheck"
+        run: uv run --locked --only-group=tox tox run -e docs-linkcheck
         env:
           OOK_TOKEN: ${{ secrets.OOK_TOKEN }}
 

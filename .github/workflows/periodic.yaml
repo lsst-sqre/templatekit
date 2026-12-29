@@ -1,7 +1,10 @@
-# This is a separate run of the Python test suite that doesn't cache the tox
-# environment and runs from a schedule.  The purpose is to test compatibility
-# with the latest versions of all modules Templatekit depends on, since
-# Templatekit (being a library) does not pin its dependencies.
+# This is a separate run of the Python test suite on a schedule. The Python
+# CI workflow tests with the versions of the dependencies that uv.lock pins.
+# This workflow first updates the lock, in the job only, to the newest
+# release of every dependency, and then runs the same tox environments. Its
+# purpose is to give early notice when a new release of a dependency breaks
+# Templatekit, which (being a library) does not pin its dependencies for the
+# people who install it.
 
 name: Periodic CI
 
@@ -36,6 +39,11 @@ jobs:
           - "3.11"
           - "3.12"
 
+    # uv runs tox on this interpreter, and tox creates the py and typing
+    # environments with the interpreter that it runs on.
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,11 +56,21 @@ jobs:
       - name: Update template test data
         run: git submodule update --remote
 
-      - name: Run tox
-        uses: lsst-sqre/run-tox@e6a58bead3e6e08ec59381fc12c2287a0a8733fb # v1.4.6
+      # The uv release is the one that uv.lock pins, as in the other
+      # workflows. This workflow restores no caches.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: ${{ matrix.python }}
-          tox-envs: "py,typing"
+          enable-cache: false
+          version-file: uv.lock
+
+      # Resolve every dependency again, to its newest release. The updated
+      # uv.lock stays in this job and is not committed.
+      - name: Update the locked dependencies
+        run: uv lock --upgrade
+
+      - name: Run tox
+        run: uv run --only-group=tox tox run -e py,typing
 
   test-packaging:
     name: Test packaging

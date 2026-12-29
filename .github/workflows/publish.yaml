@@ -30,17 +30,31 @@ jobs:
           - "3.11"
           - "3.12"
 
+    # uv runs tox on this interpreter, and tox creates the py and typing
+    # environments with the interpreter that it runs on.
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
 
-      - name: Run tox
-        uses: lsst-sqre/run-tox@e6a58bead3e6e08ec59381fc12c2287a0a8733fb # v1.4.6
+      # Every job installs the uv release that uv.lock pins (uv is in the
+      # "lint" dependency group), not the newest release. A new uv release
+      # reaches these workflows only through an update of uv.lock. The jobs
+      # of this workflow restore no caches.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: ${{ matrix.python }}
-          tox-envs: "py,typing"
+          enable-cache: false
+          version-file: uv.lock
+
+      # The same tests as in ci.yaml: tox and its environments are installed
+      # from uv.lock.
+      - name: Run tox
+        run: uv run --locked --only-group=tox tox run -e py,typing
 
   # Builds the sdist and wheel and hands them to the pypi job as an artifact.
   # The build runs the project's build backend, so it holds only a read-only
