@@ -35,7 +35,7 @@ These commands do three things:
 
 1. Clone Templatekit with its test data (`lsst/templates`_).
 2. Create a virtual environment in :file:`.venv` (``uv sync``) that contains Templatekit in editable mode and the development dependencies, including tox and the documentation dependencies, at the versions pinned in :file:`uv.lock`.
-3. Install the pre-commit hooks.
+3. Set up Git to run the lint hooks before each commit (see :ref:`pre-commit-hooks`).
 
 Templatekit itself supports Python 3.10 and later, but the documentation dependencies need Python 3.12 or later.
 If ``make init`` reports that the interpreter is too old, select a newer one for this checkout with ``uv python pin 3.12`` and run ``make init`` again.
@@ -44,23 +44,33 @@ Run commands in the environment with ``uv run``, for example ``uv run templateki
 
 .. _pre-commit-hooks:
 
-Pre-commit hooks
-================
+Linting and formatting with prek
+================================
 
-The pre-commit hooks, which are automatically installed by running the :command:`make init` command on :ref:`set up <dev-environment>`, ensure that files are valid and properly formatted.
-Some pre-commit hooks automatically reformat code:
+The hooks in :file:`.pre-commit-config.yaml` ensure that files are valid and properly formatted.
+prek, which reads the same configuration format as pre-commit, is the program that runs them.
+The :command:`make init` command on :ref:`set up <dev-environment>` installs prek and sets up Git to run the hooks before each commit.
 
-``isort``
-    Automatically sorts imports in Python modules.
+The hooks check that YAML and TOML files are valid, and run ruff to lint and to format the Python code.
+ruff fixes some problems and reformats code automatically.
+When a hook fails or changes a file, your Git commit is aborted.
+To proceed, stage the new modifications and commit again.
 
-``black``
-    Automatically formats Python code.
+To run the hooks on every file, as the ``lint`` job of the ``Python CI`` workflow does:
 
-``blacken-docs``
-    Automatically formats Python code in reStructuredText documentation and docstrings.
+.. code-block:: sh
 
-When these hooks fail, your Git commit will be aborted.
-To proceed, stage the new modifications and proceed with your Git commit.
+   uv run --only-group=tox tox run -e lint
+
+Each hook repository in :file:`.pre-commit-config.yaml` is pinned to a commit, and a comment names the tag of that commit:
+
+.. code-block:: text
+
+   rev: <commit SHA>  # frozen: <tag>
+
+A tag can be moved to another commit, so the hooks are not pinned to tags.
+The pin applies to the hook repository only: a hook still installs its tool, such as ruff, from PyPI.
+:ref:`dev-dependencies` describes how the hooks are updated.
 
 .. _dev-dependencies:
 
@@ -84,7 +94,7 @@ The pins apply to development only: people who install Templatekit from PyPI get
    * - ``typing``
      - mypy and type stubs. Includes the ``test`` group, since mypy also checks the tests.
    * - ``lint``
-     - pre-commit and ruff, and uv itself: the uv version pinned here is the one that the GitHub Actions workflows install.
+     - prek and ruff, and uv itself: the uv version pinned here is the one that the GitHub Actions workflows install.
    * - ``docs``
      - The Sphinx dependencies (Documenteer). This group needs Python 3.12 or later.
    * - ``tox``
@@ -99,17 +109,40 @@ The pins apply to development only: people who install Templatekit from PyPI get
 After you change a dependency in :file:`pyproject.toml`, run ``uv lock`` to update :file:`uv.lock`, and commit both files.
 The workflows install with ``--locked``, so they fail if :file:`uv.lock` doesn't match :file:`pyproject.toml`.
 
-To update the pinned versions:
+To update the pinned versions and the lint hooks:
 
 .. code-block:: sh
 
    make update-deps
 
-This command runs ``uv lock --upgrade``, which moves every pin to the newest release that the requirements allow, and updates the pre-commit hooks.
+This command moves every pin in :file:`uv.lock`, and every hook in :file:`.pre-commit-config.yaml`, to the newest release that is at least seven days old.
 ``make update`` does the same and then updates the local environment.
-Dependabot also proposes updates of :file:`uv.lock` each month, and only proposes a release once it is seven days old.
-That update covers the dependencies named in :file:`pyproject.toml`, which include the build tools, the package check tools and uv.
-A package that is only in :file:`uv.lock` moves with ``make update-deps`` or with a Dependabot security update, which does not wait seven days.
+
+The seven-day wait works as follows:
+
+- The packages that Rubin Observatory publishes are exempt from the wait, so the command takes a new release of them right away.
+  The ``UV_COOLDOWN_EXEMPT`` variable in the :file:`Makefile` lists them, separated by spaces.
+  It currently holds documenteer.
+  If Templatekit's dependencies come to include another such package, add its name to the variable.
+- A pin whose release is less than seven days old, such as a security fix that Dependabot just updated, moves back to an older release when the command runs.
+  To take the newer release of one package again, run ``uv lock --upgrade-package <name>`` after the command.
+- The command runs ``uv lock`` twice.
+  The first run applies the wait, and uv records the wait in :file:`uv.lock`.
+  With that record, the ``--locked`` commands that tox and the workflows run would fail, so the second run removes it and keeps the versions.
+- The command updates the hooks with ``prek autoupdate --freeze --cooldown-days 7``.
+  Update the hooks through ``make update-deps``: without ``--freeze``, prek replaces the commits in :file:`.pre-commit-config.yaml` with tags.
+
+Dependabot also proposes updates each month, in grouped pull requests, and only proposes a release once it is seven days old:
+
+- The ``uv`` update changes :file:`uv.lock`, and a requirement in :file:`pyproject.toml` when it does not allow the new release.
+  It covers the dependencies named in :file:`pyproject.toml`, which include prek, the build tools, the package check tools and uv.
+- The ``pre-commit`` update changes the hooks in :file:`.pre-commit-config.yaml`.
+  It writes the new commit and the tag in the comment together.
+- The ``github-actions`` update changes the actions that the workflows use.
+
+Dependabot does not propose a version update for a package that is only in :file:`uv.lock`, such as a dependency of a dependency.
+Such a package moves with ``make update-deps`` or with a Dependabot security update, which does not wait seven days.
+Dependabot has no security updates for the hooks.
 
 The ``Python CI`` workflow tests with the pinned versions.
 The ``Periodic CI`` workflow runs the same tests each week after updating the lock, in the job only, to the newest release of every dependency, which gives early notice when a new release of a dependency breaks Templatekit.
