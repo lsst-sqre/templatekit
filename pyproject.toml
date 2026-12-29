@@ -40,17 +40,6 @@ name = "Jonathan Sick"
 email = "jsick@lsst.org"
 
 
-[project.optional-dependencies]
-dev = [
-    "coverage[toml]",
-    "mypy",
-    "pre-commit",
-    "pytest",
-    "pytest-cov",
-    "ruff",
-    "types-PyYAML",
-]
-
 [project.urls]
 Homepage = "https://templatekit.lsst.io"
 Source = "https://github.com/lsst-sqre/templatekit"
@@ -59,10 +48,45 @@ Source = "https://github.com/lsst-sqre/templatekit"
 templatekit = "templatekit.scripts.main:main"
 
 [dependency-groups]
+# The development dependencies. uv.lock pins all of them, and the tox
+# environments install the groups they need from the lock (see tox.ini).
+coverage = [
+    "coverage[toml]>=5.0.2",
+]
+test = [
+    "pytest",
+    "pytest-cov",
+    {include-group = "coverage"},
+]
+typing = [
+    "mypy",
+    "types-PyYAML",
+    {include-group = "test"},  # mypy also checks the tests
+]
+lint = [
+    "pre-commit",
+    "ruff",
+    # The uv release that uv.lock pins here is also the one that the GitHub
+    # Actions workflows install: setup-uv reads its version from uv.lock.
+    "uv",
+]
 docs = [
     "documenteer[guide]==2.5.0b4",
     "sphinx-click",
 ]
+tox = [
+    "tox",
+    "tox-uv",
+]
+dev = [
+    {include-group = "test"},
+    {include-group = "typing"},
+]
+
+[tool.uv.dependency-groups]
+# documenteer needs a newer Python than the package itself supports, so the
+# docs group is locked, and can be installed, only for these versions.
+docs = { requires-python = ">=3.12" }
 
 [build-system]
 requires = ["setuptools>=61", "wheel", "setuptools_scm[toml]>=6.2"]

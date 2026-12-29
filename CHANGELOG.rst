@@ -7,6 +7,8 @@ Unreleased
 
 - Templatekit now requires Python 3.10 or later.
   Python 3.8 and 3.9 are no longer supported.
+- The ``dev`` extra is removed.
+  The development dependencies are now dependency groups in ``pyproject.toml`` that are pinned in ``uv.lock``.
 
 0.6.0 (2023-10-13)
 ==================
