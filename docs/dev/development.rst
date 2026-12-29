@@ -108,6 +108,8 @@ To update the pinned versions:
 This command runs ``uv lock --upgrade``, which moves every pin to the newest release that the requirements allow, and updates the pre-commit hooks.
 ``make update`` does the same and then updates the local environment.
 Dependabot also proposes updates of :file:`uv.lock` each month, and only proposes a release once it is seven days old.
+That update covers the dependencies named in :file:`pyproject.toml`, which include the build tools, the package check tools and uv.
+A package that is only in :file:`uv.lock` moves with ``make update-deps`` or with a Dependabot security update, which does not wait seven days.
 
 The ``Python CI`` workflow tests with the pinned versions.
 The ``Periodic CI`` workflow runs the same tests each week after updating the lock, in the job only, to the newest release of every dependency, which gives early notice when a new release of a dependency breaks Templatekit.
