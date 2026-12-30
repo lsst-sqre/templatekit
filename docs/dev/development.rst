@@ -131,6 +131,9 @@ The seven-day wait works as follows:
   With that record, the ``--locked`` commands that tox and the workflows run would fail, so the second run removes it and keeps the versions.
 - The command updates the hooks with ``prek autoupdate --freeze --cooldown-days 7``.
   Update the hooks through ``make update-deps``: without ``--freeze``, prek replaces the commits in :file:`.pre-commit-config.yaml` with tags.
+- The command does not move a hook to a pre-release tag, such as ``v4.0.0-alpha.8`` or ``10.0.0b4``.
+  It passes the tag patterns in the ``PREK_EXCLUDE_TAGS`` variable of the :file:`Makefile` to prek as ``--exclude-tag`` options.
+  Without those options, ``prek autoupdate`` takes a pre-release when it is the newest tag.
 
 Dependabot also proposes updates each month, in grouped pull requests:
 
