@@ -135,15 +135,14 @@ The seven-day wait works as follows:
   It passes the tag patterns in the ``PREK_EXCLUDE_TAGS`` variable of the :file:`Makefile` to prek as ``--exclude-tag`` options.
   Without those options, ``prek autoupdate`` takes a pre-release when it is the newest tag.
 
-Dependabot also proposes updates each month, in grouped pull requests:
+Dependabot also proposes updates each month, in grouped pull requests.
+Each update only proposes a release once it is seven days old:
 
 - The ``uv`` update changes :file:`uv.lock`, and a requirement in :file:`pyproject.toml` when it does not allow the new release.
-  It only proposes a release once it is seven days old.
   It covers the dependencies named in :file:`pyproject.toml`, which include prek, the build tools, the package check tools and uv.
 - The ``pre-commit`` update changes the hooks in :file:`.pre-commit-config.yaml`.
-  It writes the new commit and the tag in the comment together, and has the same seven-day wait.
+  It writes the new commit and the tag in the comment together.
 - The ``github-actions`` update changes the actions that the workflows use.
-  It has no wait.
 
 Dependabot does not propose a version update for a package that is only in :file:`uv.lock`, such as a dependency of a dependency.
 Such a package moves with ``make update-deps`` or with a Dependabot security update, which does not wait seven days.
