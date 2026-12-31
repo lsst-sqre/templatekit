@@ -5,9 +5,11 @@ Release procedure
 This page gives an overview of how Templatekit releases are made.
 This information is only useful for maintainers.
 
-Templatekit's releases are largely automated through GitHub Actions (see the `ci.yaml`_ workflow file for details).
-When a semantic version tag is pushed to GitHub, `Templatekit is released to PyPI`_ with that version.
-Similarly, documentation is built and pushed for each version (see https://templatekit.lsst.io/v/).
+Templatekit's releases are largely automated through GitHub Actions.
+When a GitHub release is published for a semantic version tag, the ``publish.yaml`` workflow builds the package and `Templatekit is released to PyPI`_ with that version.
+The workflow builds the package with the build tools that are pinned in :file:`uv.lock` and checks the built files before the upload (see :ref:`dev-packaging`).
+The upload to PyPI runs in the ``pypi`` GitHub environment, so it waits for one of that environment's reviewers to approve it.
+Similarly, the `ci.yaml`_ workflow builds and uploads the documentation for each version (see https://templatekit.lsst.io/v/).
 
 .. _`Templatekit is released to PyPI`: https://pypi.org/project/templatekit/
 .. _`ci.yaml`: https://github.com/lsst-sqre/templatekit/blob/master/.github/workflows/ci.yaml
@@ -49,6 +51,10 @@ To do this, run:
 3. Tag the release
 ------------------
 
+Before tagging, confirm that the ``Python CI`` workflow passed for the HEAD of the ``master`` branch.
+Its ``Test packaging`` job builds and checks the package with the same steps as the release build, so a packaging problem shows up there and not first in the release.
+You can run the same steps locally with ``uv run --only-group=tox tox run -e packaging``.
+
 At the HEAD of the ``master`` branch, create and push a tag with the semantic version:
 
 .. code-block:: sh
@@ -61,7 +67,16 @@ In particular, **don't** prefix the tag with ``v``.
 
 .. _setuptools_scm: https://github.com/pypa/setuptools-scm
 
-The `ci.yaml`_ GitHub Actions workflow uploads the new release to PyPI and documentation to https://templatekit.lsst.io.
+Then publish a GitHub release for that tag.
+Publishing the release starts the ``publish.yaml`` GitHub Actions workflow, which uploads the new release to PyPI once a reviewer approves the ``pypi`` environment deployment, and the `ci.yaml`_ workflow, which uploads the documentation to https://templatekit.lsst.io.
+
+The ``publish.yaml`` workflow runs the tests, builds the sdist and wheel, and checks the built files with check-wheel-contents and ``twine check --strict``.
+The upload job starts only when all of these jobs succeed, and it uploads the files that the build job stored, without building them again.
+If the build or a package check fails, nothing is uploaded to PyPI.
+A failed build usually means that the build needs a tool that isn't pinned in :file:`uv.lock`, because the ``build`` dependency group no longer matches ``requires`` in the ``[build-system]`` table of :file:`pyproject.toml`.
+
+Version tags and published releases are immutable: a tag can't be moved or deleted after it is pushed.
+If a release needs a fix, including a fix for a failed build or package check, make a new release with a new version.
 
 .. _backport-release:
 

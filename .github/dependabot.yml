@@ -6,19 +6,42 @@ updates:
       interval: "monthly"
       time: "03:00"
       timezone: "America/New_York"
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns:
           - "*"
 
-  - package-ecosystem: "pip"
+  # Updates the versions pinned in uv.lock. A requirement in pyproject.toml
+  # changes only when it does not allow the new release. A release is
+  # proposed once it is seven days old.
+  - package-ecosystem: "uv"
     directory: "/"
     versioning-strategy: "increase-if-necessary"
     schedule:
       interval: "monthly"
       time: "03:00"
       timezone: "America/New_York"
+    cooldown:
+      default-days: 7
     groups:
-      pip:
+      uv:
+        patterns:
+          - "*"
+
+  # The "pre-commit" ecosystem updates the hooks in .pre-commit-config.yaml,
+  # which prek runs. It updates the "rev" of each hook repository. This
+  # ecosystem has version updates only, without security updates.
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+      time: "03:00"
+      timezone: "America/New_York"
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit:
         patterns:
           - "*"

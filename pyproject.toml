@@ -11,8 +11,6 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Intended Audience :: Developers",
@@ -20,7 +18,7 @@ classifiers = [
     "Operating System :: POSIX",
     "Typing :: Typed",
 ]
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 dependencies = [
     "Cerberus>=1.2",
     "click",
@@ -42,17 +40,6 @@ name = "Jonathan Sick"
 email = "jsick@lsst.org"
 
 
-[project.optional-dependencies]
-dev = [
-    "coverage[toml]",
-    "mypy",
-    "pre-commit",
-    "pytest",
-    "pytest-cov",
-    "ruff",
-    "types-PyYAML",
-]
-
 [project.urls]
 Homepage = "https://templatekit.lsst.io"
 Source = "https://github.com/lsst-sqre/templatekit"
@@ -61,12 +48,64 @@ Source = "https://github.com/lsst-sqre/templatekit"
 templatekit = "templatekit.scripts.main:main"
 
 [dependency-groups]
+# The development dependencies. uv.lock pins all of them, and the tox
+# environments install the groups they need from the lock (see tox.ini).
+coverage = [
+    "coverage[toml]>=5.0.2",
+]
+test = [
+    "pytest",
+    "pytest-cov",
+    {include-group = "coverage"},
+]
+typing = [
+    "mypy",
+    "types-PyYAML",
+    {include-group = "test"},  # mypy also checks the tests
+]
+lint = [
+    "prek",
+    "ruff",
+    # The uv release that uv.lock pins here is also the one that the GitHub
+    # Actions workflows install: setup-uv reads its version from uv.lock.
+    "uv",
+]
 docs = [
     "documenteer[guide]==2.5.0b4",
     "sphinx-click",
 ]
+tox = [
+    "tox",
+    "tox-uv",
+]
+build = [
+    # The requirements of [build-system], repeated here so that uv.lock pins
+    # them with hashes. The release build in GitHub Actions (the build job of
+    # publish.yaml) and "tox run -e packaging" accept only the versions
+    # pinned here. Keep this list the same as build-system.requires.
+    "setuptools>=61",
+    "wheel",
+    "setuptools_scm[toml]>=6.2",
+]
+packaging = [
+    # Checks on the built sdist and wheel (tox run -e packaging and the
+    # packaging jobs in GitHub Actions), pinned through uv.lock.
+    "check-wheel-contents",
+    "twine",
+]
+dev = [
+    {include-group = "test"},
+    {include-group = "typing"},
+]
+
+[tool.uv.dependency-groups]
+# documenteer needs a newer Python than the package itself supports, so the
+# docs group is locked, and can be installed, only for these versions.
+docs = { requires-python = ">=3.12" }
 
 [build-system]
+# Keep in sync with the "build" dependency group, which pins these
+# requirements in uv.lock for the release build.
 requires = ["setuptools>=61", "wheel", "setuptools_scm[toml]>=6.2"]
 build-backend = "setuptools.build_meta"
 

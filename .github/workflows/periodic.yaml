@@ -1,7 +1,10 @@
-# This is a separate run of the Python test suite that doesn't cache the tox
-# environment and runs from a schedule.  The purpose is to test compatibility
-# with the latest versions of all modules Templatekit depends on, since
-# Templatekit (being a library) does not pin its dependencies.
+# This is a separate run of the Python test suite on a schedule. The Python
+# CI workflow tests with the versions of the dependencies that uv.lock pins.
+# This workflow first updates the lock, in the job only, to the newest
+# release of every dependency, and then runs the same tox environments. Its
+# purpose is to give early notice when a new release of a dependency breaks
+# Templatekit, which (being a library) does not pin its dependencies for the
+# people who install it.
 
 name: Periodic CI
 
@@ -9,17 +12,35 @@ name: Periodic CI
   schedule:
     - cron: "0 13 * * 1"
 
+# Jobs get a read-only token by default. A job that needs more declares it.
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    env:
+      # The interpreter for tox and for the lint environment.
+      UV_PYTHON: "3.12"
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
 
-      - name: Run pre-commit
-        uses: pre-commit/action@v3.0.1
+      # The uv release is the one that uv.lock pins, as in the other
+      # workflows. This workflow restores no caches.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          version-file: uv.lock
+
+      # The same lint as in ci.yaml: prek, installed from uv.lock, runs the
+      # hooks in .pre-commit-config.yaml.
+      - name: Run tox
+        run: uv run --locked --only-group=tox tox run -e lint
 
   test:
     runs-on: ubuntu-latest
@@ -27,14 +48,20 @@ jobs:
     strategy:
       matrix:
         python:
-          - "3.8"
-          - "3.9"
           - "3.10"
+          - "3.11"
+          - "3.12"
+
+    # uv runs tox on this interpreter, and tox creates the py and typing
+    # environments with the interpreter that it runs on.
+    env:
+      UV_PYTHON: ${{ matrix.python }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
 
       # Move the pin of the templates repository used for test data before
       # running the tests.  This ensures that templatekit still works with the
@@ -42,23 +69,55 @@ jobs:
       - name: Update template test data
         run: git submodule update --remote
 
-      - name: Run tox
-        uses: lsst-sqre/run-tox@v1
+      # The uv release is the one that uv.lock pins, as in the other
+      # workflows. This workflow restores no caches.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: ${{ matrix.python }}
-          tox-envs: "py,typing"
+          enable-cache: false
+          version-file: uv.lock
+
+      # Resolve every dependency again, to its newest release. The updated
+      # uv.lock stays in this job and is not committed.
+      - name: Update the locked dependencies
+        run: uv lock --upgrade
+
+      - name: Run tox
+        run: uv run --only-group=tox tox run -e py,typing
 
   test-packaging:
     name: Test packaging
     runs-on: ubuntu-latest
+    env:
+      # The interpreter that runs the build.
+      UV_PYTHON: "3.12"
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # full history for setuptools_scm
+          persist-credentials: false
 
-      - name: Build and publish
-        uses: lsst-sqre/build-and-publish-to-pypi@v3
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: '3.12'
-          upload: false
+          enable-cache: false
+          version-file: uv.lock
+
+      # This is the build of the test-packaging job of ci.yaml, except that it
+      # uses the newest releases of the build tools and not the versions
+      # pinned in uv.lock. It gives early notice when a new setuptools or
+      # setuptools_scm release breaks the build, which anyone who builds from
+      # the sdist would run into as well.
+      - name: Build the package
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --pretty=%ct)"
+          export SOURCE_DATE_EPOCH
+          uv build --no-sources
+
+      # The same checks as in the test-packaging job of ci.yaml.
+      - name: Check the contents of the wheel
+        run: uv run --locked --only-group=packaging check-wheel-contents dist/*.whl
+
+      - name: Check the package metadata and README
+        run: uv run --locked --only-group=packaging twine check --strict dist/*
